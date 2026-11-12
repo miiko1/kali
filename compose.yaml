@@ -1,0 +1,9 @@
+services:
+  musing_poitras:
+    image: kalilinux/kali-rolling
+    container_name: musing_poitras
+    ports:
+      - '2222:22'
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
