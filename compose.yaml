@@ -1,7 +1,7 @@
 services:
   kali:
     image: kalilinux/kali-rolling
-    container_name: musing_poitras
+    container_name: kali
     ports:
       - '2222:22'
     restart: unless-stopped
