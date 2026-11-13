@@ -7,7 +7,7 @@ services:
     image: kalilinux/kali-rolling
     container_name: kali
     volumes:
-      - kali
+      - kali:/
     cap_add:
       - NET_ADMIN
     ports:
