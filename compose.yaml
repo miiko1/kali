@@ -1,5 +1,5 @@
 volumes:
-  kali:
+  kali-root:
     driver: local
 
 services:
@@ -7,7 +7,7 @@ services:
     image: kalilinux/kali-rolling
     container_name: kali
     volumes:
-      - kali:/
+      - kali-root:/root
     cap_add:
       - NET_ADMIN
     ports:
