@@ -2,6 +2,8 @@ services:
   kali:
     image: kalilinux/kali-rolling
     container_name: kali
+    cap_add:
+      - NET_ADMIN
     ports:
       - '2222:22'
     restart: unless-stopped
