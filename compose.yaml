@@ -1,17 +1,54 @@
+name: kali
+
 volumes:
   kali-root:
+    driver: local
+  kali-home:
     driver: local
 
 services:
   kali:
     image: kalilinux/kali-rolling
     container_name: kali
-    volumes:
-      - kali-root:/root
-    cap_add:
-      - NET_ADMIN
-    ports:
-      - '2222:22'
+    hostname: kali
+    pull_policy: always            # rolling tag moves fast; refresh on `docker compose up`
     restart: unless-stopped
     stdin_open: true
     tty: true
+
+    environment:
+      TZ: Australia/Perth
+
+    volumes:
+      - kali-root:/root            # persists root's dotfiles and tool output
+      - kali-home:/home            # persists any non-root user homes
+      - ./work:/work               # host <-> container file exchange
+
+    cap_add:
+      - NET_ADMIN                  # iface config, iptables, VPNs (NET_RAW is default in Docker)
+
+    # NOTE: kali-rolling ships no sshd, so 2222:22 is dead unless SSH is provisioned.
+    # Option A: remove the ports block entirely and use `docker exec -it kali bash`.
+    # Option B: provision SSH (better done via a small Dockerfile than a long command):
+    #   command: >
+    #     bash -c "apt-get update && apt-get install -y openssh-server &&
+    #              echo 'root:CHANGE_ME' | chpasswd &&
+    #              service ssh start && sleep infinity"
+    ports:
+      - '2222:22'
+
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9                    # reliable resolution on locked-down/VPN networks
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    deploy:                        # caps a runaway tool (docker compose v2 honors limits)
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2.0"
