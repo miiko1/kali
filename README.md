@@ -19,6 +19,7 @@ The base image provides a command-line environment, not a desktop or a complete 
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [Support](#support)
+- [References](#references)
 - [License](#license)
 
 ## Features
@@ -241,7 +242,16 @@ Before submitting a change:
 
 Use the [repository issue tracker](https://gitea.miikonet.net/miikonet/kali/issues) to report documentation errors, request improvements, or ask project-specific questions. Include the command, relevant error output, and your Docker and Compose versions. Remove credentials, tokens, private addresses, and sensitive scan results before posting.
 
-For upstream behavior, consult the [Kali Linux Docker image documentation](https://www.kali.org/docs/containers/using-kali-docker-images/) and the [Docker Compose documentation](https://docs.docker.com/compose/).
+For upstream behavior and technical background, see [References](#references).
+
+## References
+
+- [Kali Linux: Using Kali Docker Images](https://www.kali.org/docs/containers/using-kali-docker-images/) — Official guidance for running and updating Kali containers.
+- [Kali Linux rolling image on Docker Hub](https://hub.docker.com/r/kalilinux/kali-rolling) — Image source, tags, and usage information.
+- [Docker Compose documentation](https://docs.docker.com/compose/) — Guidance for Compose installation, commands, and container lifecycle management.
+- [Docker Compose file reference](https://docs.docker.com/reference/compose-file/) — Reference for the service, volume, networking, capability, logging, and resource settings used in `compose.yaml`.
+- [Docker Engine security](https://docs.docker.com/engine/security/) — Docker daemon and container security considerations.
+- [Documentation best practices for GitHub and Gitea](https://gitea.miikonet.net/miikonet/Documentation-best-practices-for-GitHub-and-Gitea/src/branch/main) — Structure, clarity, accessibility, and validation guidance used for this README.
 
 ## License
 
