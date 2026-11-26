@@ -1,115 +1,248 @@
-# Kali Linux — Docker Compose Lab
+# Kali Linux Docker Compose lab
 
-A persistent, containerized [Kali Linux rolling](https://hub.docker.com/r/kalilinux/kali-rolling) environment for pentesting and security tooling, managed with Docker Compose.
+A minimal, persistent [Kali Linux rolling](https://hub.docker.com/r/kalilinux/kali-rolling) environment for authorized security testing and tool evaluation. Docker Compose manages the container, persistent storage, host file exchange, and resource limits.
 
-## Prerequisites
+The base image provides a command-line environment, not a desktop or a complete penetration-testing toolset. Install only the tools you need.
 
-- Docker Engine 20.10+ with the Compose v2 plugin (`docker compose version` should work)
-- ~2 GB free disk space for the image, more as you install tools
+> **Security and authorization:** Use this lab only on systems and networks you own or have explicit permission to test. The container has the `NET_ADMIN` capability and shares `./work` with the host. It is not a substitute for a hardened virtual machine or an isolated engagement environment.
 
-## Quick Start
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Persistence and reproducibility](#persistence-and-reproducibility)
+- [SSH access](#ssh-access)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [Support](#support)
+- [License](#license)
+
+## Features
+
+- Uses the official `kalilinux/kali-rolling` image.
+- Persists `/root` and `/home` in named Docker volumes.
+- Exchanges files with the host through `./work`, mounted at `/work`.
+- Supports network administration and VPN configuration through `NET_ADMIN`.
+- Limits the container to 4 GB of memory and 2 CPUs.
+- Rotates container logs and refreshes the rolling image on `docker compose up`.
+
+## Requirements
+
+- Git.
+- Docker Engine with the Docker Compose v2 plugin.
+- Permission to run Docker commands on the host.
+- Enough disk space for the base image, installed packages, and scan output. Large toolsets such as `kali-linux-headless` require several additional gigabytes.
+
+Verify the Docker installation before continuing:
 
 ```bash
-# 1. Save the compose file (from kali-compose-improved.yml) as compose.yml
-# 2. Create the host exchange directory
-mkdir -p work
+docker --version
+docker compose version
+```
 
-# 3. Pull the latest image and start the container
+Both commands should print version information and exit successfully.
+
+## Installation
+
+1. Clone the repository and enter its directory:
+
+   ```bash
+   git clone https://gitea.miikonet.net/miikonet/kali.git
+   cd kali
+   ```
+
+2. Review `compose.yaml`. Change the time zone, published SSH port, DNS servers, or resource limits if they do not fit your environment. See [Configuration](#configuration).
+
+3. Create the host directory used for file exchange:
+
+   ```bash
+   mkdir -p work
+   ```
+
+## Quick start
+
+Start the lab in the background:
+
+```bash
 docker compose up -d
-
-# 4. Get a shell inside the container
-docker exec -it kali bash
 ```
 
-Stop and start the lab:
+The `pull_policy: always` setting makes Compose check for a newer rolling image before starting the container.
+
+Verify that the service is running and that it contains Kali Linux:
 
 ```bash
-docker compose stop        # stop, keep everything
-docker compose start       # start again
-docker compose down        # remove the container (volumes and ./work survive)
+docker compose ps
+docker compose exec kali cat /etc/os-release
 ```
 
-## What's in the Compose File
+The `kali` service should have a `running` status, and the operating-system information should include:
 
-| Setting | Purpose |
+```text
+ID=kali
+```
+
+Open an interactive shell:
+
+```bash
+docker compose exec kali bash
+```
+
+You should receive a root shell with the hostname `kali`. Type `exit` to leave the shell without stopping the container.
+
+## Usage
+
+### Install security tools
+
+The rolling image is intentionally minimal. From the container shell, update the operating system and install one toolset or selected packages:
+
+```bash
+apt update
+apt full-upgrade -y
+
+# Small starter set:
+apt install -y kali-tools-top10
+
+# Or install the standard command-line toolset (large):
+# apt install -y kali-linux-headless
+
+# Or install only selected tools:
+# apt install -y nmap metasploit-framework gobuster
+```
+
+Installed packages remain available after `stop` and `start`, but not after Compose replaces the container. See [Persistence and reproducibility](#persistence-and-reproducibility).
+
+### Exchange files with the host
+
+Files in `work` on the host appear at `/work` in the container. For example:
+
+```text
+Host:      ./work/scan-results.xml
+Container: /work/scan-results.xml
+```
+
+Use this directory instead of `docker cp` for routine file transfers. Check host filesystem permissions if the container cannot read or write a file.
+
+### Manage the container
+
+Run these commands from the repository directory:
+
+| Command | Result |
 | --- | --- |
-| `image: kalilinux/kali-rolling` | Official rolling-release Kali image (minimal — install tools as needed) |
-| `stdin_open: true` + `tty: true` | Keeps the container's bash alive in the background (`docker run -it` equivalent) |
-| `kali-root:/root` | Persists root's dotfiles, tool configs, and scan output |
-| `kali-home:/home` | Persists any non-root user homes you create |
-| `./work:/work` | Shared folder between host and container — drop files in `./work` on the host, find them at `/work` inside |
-| `cap_add: NET_ADMIN` | Allows interface configuration, iptables, and VPN setup inside the container (raw sockets used by `nmap -sS` etc. are already permitted by Docker's default capabilities) |
-| `pull_policy: always` | Refreshes the rolling image on every `docker compose up` |
-| `dns: 1.1.1.1 / 9.9.9.9` | Reliable name resolution on locked-down or VPN networks |
-| `deploy.resources.limits` | Caps the container at 4 GB RAM / 2 CPUs so runaway tools can't starve the host |
-| `logging` | Rotates container logs (10 MB × 3 files) |
+| `docker compose ps` | Shows the service and container status. |
+| `docker compose logs --tail=100 kali` | Shows the most recent container logs. |
+| `docker compose stop` | Stops the container without removing it. |
+| `docker compose start` | Starts the existing container again. |
+| `docker compose restart kali` | Restarts the container. |
+| `docker compose down` | Removes the container and network; named volumes and `./work` remain. |
 
-## First Things to Do Inside the Container
+The `restart: unless-stopped` policy restarts the container after a Docker daemon or host restart unless you explicitly stopped it.
 
-The rolling image is minimal. Update and install what you need:
+> **Data loss warning:** Do not run `docker compose down --volumes` unless you intend to delete the named volumes and their contents. Back up important data separately; Docker volumes are not backups.
 
-```bash
-apt update && apt full-upgrade -y
+### Update Kali
 
-# Common starting points — pick one:
-apt install -y kali-linux-headless   # the standard CLI toolset (large)
-apt install -y kali-tools-top10      # just the top 10 tools
-apt install -y nmap metasploit-framework gobuster   # ...or install individually
-```
-
-> **Note:** tools installed with `apt` live in the container's writable layer. They survive `docker compose stop/start`, but are lost if the container is recreated (`down` + `up` after an image update). Your files under `/root`, `/home`, and `/work` always survive. For a fully reproducible toolset, bake the packages into a small `Dockerfile` instead.
-
-## Getting Files In and Out
-
-Use the shared folder — no `docker cp` needed:
-
-```javascript
-host:   ./work/scan-results.xml
-kali:   /work/scan-results.xml
-```
-
-## SSH Access (Optional)
-
-The published port `2222:22` only works if an SSH server is installed and running — the stock image has neither. Two options:
-
-**Option A — skip SSH (recommended).** Remove the `ports:` block and just use `docker exec -it kali bash`.
-
-**Option B — enable SSH.** Quickest throwaway way:
+To fetch the latest rolling image and recreate the container when the image changes:
 
 ```bash
-docker exec -it kali bash -c \
-  "apt update && apt install -y openssh-server && \
-   echo 'root:CHANGE_ME' | chpasswd && service ssh start"
-ssh -p 2222 root@localhost
+docker compose pull
+docker compose up -d
 ```
 
-For anything beyond a throwaway lab, build a proper image instead — create a `Dockerfile` next to your compose file:
+Your files in `/root`, `/home`, and `/work` remain, but packages installed only in the old container are lost. Reinstall them or use a custom image as described below.
 
-```dockerfile
-FROM kalilinux/kali-rolling
-RUN apt-get update && apt-get install -y openssh-server kali-linux-headless \
- && echo 'root:CHANGE_ME' | chpasswd \
- && mkdir -p /run/sshd
-CMD ["/usr/sbin/sshd", "-D"]
-```
+To update packages without replacing the container, run `apt update && apt full-upgrade -y` inside the container instead.
 
-Then replace `image: kalilinux/kali-rolling` with `build: .` in the compose file (and drop `stdin_open`/`tty`, since `sshd -D` keeps the container alive on its own).
+## Configuration
 
-## Updating Kali
+Edit `compose.yaml` before running `docker compose up -d`. Validate the resulting file with `docker compose config --quiet`.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `image` | `kalilinux/kali-rolling` | Uses Kali's official rolling-release image. |
+| `environment.TZ` | `Australia/Perth` | Sets the container time zone. |
+| `ports` | `2222:22` | Publishes container SSH on host port 2222; SSH is not installed by default. |
+| `dns` | `1.1.1.1`, `9.9.9.9` | Uses Cloudflare and Quad9 resolvers. Change these if your network requires internal or VPN DNS servers. |
+| `cap_add` | `NET_ADMIN` | Permits interface configuration, firewall changes, and VPN setup. Docker's default capabilities already include `NET_RAW`. |
+| `deploy.resources.limits` | 4 GB memory, 2 CPUs | Limits container resource consumption when using Docker Compose v2. |
+| `logging` | 10 MB, 3 files | Limits local JSON log growth. |
+| `pull_policy` | `always` | Checks for a new rolling image on every `docker compose up`. |
+
+Publishing `2222:22` without a host address can expose SSH on all host interfaces. Remove the `ports` block if you do not need SSH, or bind it to localhost as shown in [SSH access](#ssh-access).
+
+## Persistence and reproducibility
+
+| Data | Storage location | Survives container replacement? |
+| --- | --- | --- |
+| Root user's files and configuration | `kali-root` named volume, mounted at `/root` | Yes |
+| Non-root user home directories | `kali-home` named volume, mounted at `/home` | Yes |
+| Host exchange files | `./work`, mounted at `/work` | Yes |
+| Packages installed with `apt` | Container writable layer | No |
+| Other files outside mounted paths | Container writable layer | No |
+
+For a reproducible toolset, create a `Dockerfile` based on `kalilinux/kali-rolling`, install the required packages there, and replace `image:` with `build: .` in `compose.yaml`. Pin the base image by digest when the exact image version matters; both `kali-rolling` and other release tags can move over time.
+
+Keep Dockerfile and Compose changes in version control, and store important scan results in `./work` or another backed-up location.
+
+## SSH access
+
+The stock Kali image does not include or start an SSH server, so the published port does not provide SSH access by default. For local administration, prefer:
 
 ```bash
-docker compose pull     # fetch the latest rolling image
-docker compose up -d    # recreate the container (apt-installed tools are lost; volumes are not)
+docker compose exec kali bash
 ```
 
-For a reproducible environment, pin a dated tag instead of `rolling`, e.g. `kalilinux/kali-last-release`.
+If you need SSH, provision `openssh-server` in a custom image rather than configuring a long-running container interactively. Use a non-root account and key-based authentication, disable password and root login, and restrict the published port to localhost when remote access is unnecessary:
+
+```yaml
+ports:
+  - "127.0.0.1:2222:22"
+```
+
+After starting and verifying the SSH server, connect with:
+
+```bash
+ssh -p 2222 <username>@localhost
+```
+
+Replace `<username>` with the non-root account you created; do not include the angle brackets.
 
 ## Troubleshooting
 
-| Symptom | Fix |
+| Symptom | Likely cause and recovery |
 | --- | --- |
-| Container exits immediately / restart-loops | Make sure `stdin_open: true` and `tty: true` are present (or that a long-running command like `sshd -D` is the entrypoint) |
-| `ssh -p 2222` connection refused | sshd isn't installed/running — see *SSH Access* above |
-| Scans fail to resolve hostnames | The `dns:` block is being overridden; check for VPN/corporate resolver interference |
-| `docker compose down` wiped my tools | Expected — only volumes persist. Bake tools into a `Dockerfile` |
-| Permission errors configuring interfaces | Ensure `cap_add: NET_ADMIN` is present |
+| Cannot connect to the Docker daemon | Start Docker and confirm that your user has permission to access it. Run `docker info` for details. |
+| Container exits or repeatedly restarts | Inspect `docker compose logs kali`. The base configuration uses `stdin_open: true` and `tty: true`; a custom image must run a foreground process if these are removed. |
+| `docker compose exec` reports that the service is not running | Run `docker compose ps`, then start the service with `docker compose up -d`. |
+| SSH on port 2222 refuses connections | The base image has no running SSH server. Use `docker compose exec kali bash` or follow [SSH access](#ssh-access). |
+| Host port 2222 is already allocated | Change the host side of the mapping, for example to `"2223:22"`, and connect with `ssh -p 2223`. |
+| Hostnames do not resolve | Check VPN or corporate DNS requirements and replace the public resolvers in `compose.yaml` if necessary. |
+| Tools disappear after an update | Container replacement removes the writable layer. Reinstall the packages or build them into a custom image. |
+| Files in `/work` cannot be read or written | Check the ownership and permissions of `./work` on the host and the user running inside the container. |
+
+For a configuration error, run `docker compose config` to inspect the fully resolved Compose model before recreating the service.
+
+## Contributing
+
+Propose changes through an issue or pull request. Keep documentation and behavior synchronized: when you change `compose.yaml`, update the relevant commands, defaults, and persistence notes in this README.
+
+Before submitting a change:
+
+1. Validate Compose with `docker compose config --quiet`.
+2. Test the quick start and any commands you changed.
+3. Preview Markdown formatting, anchors, and links on Gitea.
+4. Keep the change focused and remove secrets or environment-specific data from examples.
+
+## Support
+
+Use the [repository issue tracker](https://gitea.miikonet.net/miikonet/kali/issues) to report documentation errors, request improvements, or ask project-specific questions. Include the command, relevant error output, and your Docker and Compose versions. Remove credentials, tokens, private addresses, and sensitive scan results before posting.
+
+For upstream behavior, consult the [Kali Linux Docker image documentation](https://www.kali.org/docs/containers/using-kali-docker-images/) and the [Docker Compose documentation](https://docs.docker.com/compose/).
+
+## License
+
+This project is distributed under the GNU General Public License version 3. See [LICENSE](LICENSE) for the full license text.
