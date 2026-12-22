@@ -9,6 +9,8 @@ The base image provides a command-line environment, not a desktop or a complete 
 ## Contents
 
 - [Features](#features)
+- [Stack](#stack)
+- [Architecture](#architecture)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -30,6 +32,32 @@ The base image provides a command-line environment, not a desktop or a complete 
 - Supports network administration and VPN configuration through `NET_ADMIN`.
 - Limits the container to 4 GB of memory and 2 CPUs.
 - Rotates container logs and refreshes the rolling image on `docker compose up`.
+
+## Stack
+
+| Service | Image | Notes |
+| --- | --- | --- |
+| `kali` | `kalilinux/kali-rolling` | `pull_policy: always` (rolling tag moves fast); `stdin_open`/`tty` so `docker compose exec` and a bare `sleep infinity`-style life work; no healthcheck (nothing to probe in a minimal CLI image). |
+
+The compose file defines no environment interpolation, so there is no `.env` — every setting is
+edited directly in `compose.yaml` (see [Configuration](#configuration)).
+
+## Architecture
+
+```
+host
+ ├── ./work  ──────────────►  /work        (bind, read-write: file exchange)
+ ├── volume kali-root  ────►  /root        (named: dotfiles + tool output)
+ ├── volume kali-home  ────►  /home        (named: non-root user homes)
+ └── port 2222 ────────────►  22/tcp       (published; dead until sshd is provisioned)
+
+container: NET_ADMIN, dns 1.1.1.1 + 9.9.9.9, limits 4G/2 CPUs,
+           logs json-file 10m x3
+```
+
+No reverse proxy or public URL is involved — this is a CLI toolbox, reached with
+`docker compose exec kali bash`. On the homelab estate it runs as a Dockhand git stack on the
+Docker host (192.168.1.50), container name `kali`, port `2222` published on all interfaces.
 
 ## Requirements
 
@@ -63,6 +91,67 @@ Both commands should print version information and exit successfully.
    ```bash
    mkdir -p work
    ```
+
+### compose.yaml
+
+The complete stack (committed as `compose.yaml`):
+
+```yaml
+name: kali
+
+volumes:
+  kali-root:
+    driver: local
+  kali-home:
+    driver: local
+
+services:
+  kali:
+    image: kalilinux/kali-rolling
+    container_name: kali
+    hostname: kali
+    pull_policy: always            # rolling tag moves fast; refresh on `docker compose up`
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+
+    environment:
+      TZ: Australia/Perth
+
+    volumes:
+      - kali-root:/root            # persists root's dotfiles and tool output
+      - kali-home:/home            # persists any non-root user homes
+      - ./work:/work               # host <-> container file exchange
+
+    cap_add:
+      - NET_ADMIN                  # iface config, iptables, VPNs (NET_RAW is default in Docker)
+
+    # NOTE: kali-rolling ships no sshd, so 2222:22 is dead unless SSH is provisioned.
+    # Option A: remove the ports block entirely and use `docker exec -it kali bash`.
+    # Option B: provision SSH (better done via a small Dockerfile than a long command):
+    #   command: >
+    #     bash -c "apt-get update && apt-get install -y openssh-server &&
+    #              echo 'root:CHANGE_ME' | chpasswd &&
+    #              service ssh start && sleep infinity"
+    ports:
+      - '2222:22'
+
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9                    # reliable resolution on locked-down/VPN networks
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    deploy:                        # caps a runaway tool (docker compose v2 honors limits)
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2.0"
+```
 
 ## Quick start
 
@@ -255,4 +344,4 @@ For upstream behavior and technical background, see [References](#references).
 
 ## License
 
-This project is distributed under the GNU General Public License version 3. See [LICENSE](LICENSE) for the full license text.
+This project is distributed under the MIT License. See [LICENSE](LICENSE) for the full license text.
