@@ -86,3 +86,51 @@ followed the new stack dir — old files are in the old location.
 
 Same estate-wide failure as elsewhere: check `systemctl status docker`, kernel/module
 mismatch after uncommitted kernel upgrades. `docker start kali` once the daemon is up.
+
+## Troubleshooting appendix: quick decision tree
+
+```
+box unusable?
+├─ docker ps shows nothing        -> docker daemon down (host reboot/kernel drift):
+│                                    systemctl status docker; then docker start kali
+├─ Up but exec fails              -> docker logs kali; recreate: docker compose up -d
+├─ Up, exec works, no DNS         -> outbound 53 blocked? test:
+│                                    docker exec kali getent hosts google.com
+│                                    fix: compose dns: -> LAN resolver
+├─ tool missing after redeploy    -> by design; /root/bootstrap.sh pattern
+├─ scan died mid-run              -> check OOMKilled flag (4G cap); tune parallelism
+├─ target unreachable that host can reach -> bridge NAT is fine outbound; for L2
+│                                    games attach macvlan
+└─ 2222 refused                   -> no sshd in image; provision per operations.md
+```
+
+## Forensic hygiene
+
+The box accumulates op state in `/root` forever. Between engagements:
+
+```sh
+# nuke everything but the container itself
+docker rm -f kali
+docker volume rm kali_kali-root kali_kali-home
+rm -f /var/lib/docker/volumes/miko_dockhand_data/_data/stacks/Prod/kali/work/*
+docker compose -f /var/lib/docker/volumes/miko_dockhand_data/_data/stacks/Prod/kali/compose.yaml up -d
+```
+
+Wordlists/tool configs you want kept: export to `/work` first, pull host-side, then
+wipe.
+
+## Verified negatives (2026-12-27) — what is NOT wrong
+
+| Check | Result |
+|---|---|
+| Container running | yes, up for days, `restart: unless-stopped` |
+| Image | `kalilinux/kali-rolling`, built 2026-12-20 |
+| OS inside | Kali GNU/Linux Rolling (`/etc/os-release`) |
+| root uid | 0 (`id` via exec) |
+| nmap/sqlmap/hydra/nikto/gobuster | absent (bare base — install per job) |
+| metasploit | absent (`/usr/share` zero entries) |
+| sshd | absent (2222 dead) |
+| /work | present, empty |
+| .env / .env.dockhand | effectively empty (1 byte / comment only) |
+| memory/cpu caps | 4294967296 B / 2.0 cpus (inspect) |
+| log driver | json-file 10m×3 (inspect) |

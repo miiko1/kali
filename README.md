@@ -249,3 +249,63 @@ and the container gets OOM-killed, restarting cleanly (`restart: unless-stopped`
 - [docs/architecture.md](docs/architecture.md) — volumes, capabilities, network position, what's inside the image
 - [docs/operations.md](docs/operations.md) — toolset management, SSH provisioning, wiping the box
 - [docs/troubleshooting.md](docs/troubleshooting.md) — dead 2222, OOM kills, rolling-tag breakage
+
+## Runbook: a full estate recon pass
+
+Concrete worked sequence using only the verified surface (docker exec + /work):
+
+```sh
+# 1. tool install (ephemeral — fine for a one-shot run)
+docker exec kali bash -c 'apt-get update -qq && apt-get install -y -qq nmap smbclient hydra'
+
+# 2. full TCP sweep of the lab, service versions, XML out to /work
+docker exec kali nmap -sV -p- --open -oX /work/estate.xml 192.168.1.0/24
+
+# 3. SMB enumeration of the NAS (no creds = guest/null session first)
+docker exec kali smbclient -L //192.168.1.8 -N -m smb2
+
+# 4. brute the firewall's SSH (OPNsense at .6) with a kept wordlist
+docker exec kali hydra -l root -P /root/wordlists/top1000.txt \
+  -s 2222 ssh://192.168.1.6:2222 -t 4
+
+# 5. pull results host-side
+ls /var/lib/docker/volumes/miko_dockhand_data/_data/stacks/Prod/kali/work/
+```
+
+Everything above runs from a single `docker exec` per step; nothing needs to stay
+alive between steps, and `/work` is the only durable hand-off point.
+
+## Persistence matrix (what survives what)
+
+| Event | `/root` | `/home` | `/work` | apt installs | running processes |
+|---|---|---|---|---|---|
+| `docker restart kali` | yes | yes | yes | yes | killed |
+| `docker compose up -d` (recreate) | yes | yes | yes | **no** | killed |
+| `docker rm kali` + up | yes | yes | yes | no | killed |
+| volume rm | **no** | **no** | yes | no | killed |
+
+Rule of thumb: **state you'd miss goes in `/root`; anything else is disposable.**
+
+## docker exec vs provisioned SSH
+
+| | docker exec | SSH :2222 |
+|---|---|---|
+| Setup | none, always works | provision per container life |
+| Remote use | need shell on the host | any LAN machine |
+| Long jobs | dies with host ssh session unless `-d` | survives disconnects naturally |
+| Port exposure | none | 2222 open on the LAN |
+
+For interactive recon, exec is fine. For multi-hour jobs (full-port sweeps, hydra
+runs against the whole /24), provision SSH and run under `tmux`/`nohup` inside.
+
+## Security notes
+
+- The box has `NET_ADMIN` and raw sockets: it can ARPspoof the segment, impersonate
+  DHCP, and MITM. That's the point — but it means anything that compromises the
+  container owns a position on the LAN.
+- 2222, once provisioned, is root-SSH on the LAN with whatever password you set.
+  Rotate it per job or key it.
+- Loot in `/root` persists indefinitely; wipe with the reset recipe in
+  [docs/operations.md](docs/operations.md) when an engagement closes.
+- No egress filtering: the box talks to anything. No ingress filtering either beyond
+  what Docker publishes (currently nothing live).

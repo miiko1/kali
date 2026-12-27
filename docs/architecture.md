@@ -81,3 +81,49 @@ individually; the container restarts (`unless-stopped`) and `/root` survives.
 - No sshd, no desktop, no VNC — `docker exec` is the only front door today.
 - No preinstalled toolsets — it's a blank Kali, not the full metapackage.
 - No scheduled scanning — nothing runs unattended; this is a human-driven box.
+
+## Architecture appendix: lifecycle states
+
+| State | Trigger | What survives |
+|---|---|---|
+| running (normal) | — | everything |
+| stopped | `docker stop kali` | volumes, /work, apt state (layer intact) |
+| recreated | `docker compose up -d` after image/config change | /root, /home, /work; **loses apt installs** |
+| OOM-killed | tool exceeds 4G | everything except the killed process; auto-restart |
+| image rolled | `pull_policy: always` + up | /root, /home, /work; new base OS |
+| wiped | volume rm + work clear | nothing |
+
+The recreate path is the one that bites: Kali rolling images rotate fast and
+Dockhand redeploys pull fresh, so an `apt-get install` from last week is gone. The
+bootstrap-script pattern under `/root` (operations.md) is the standing answer.
+
+## Network topology detail
+
+```
+LAN 192.168.1.0/24
+  │
+  ├─ 192.168.1.21 (docker host)
+  │    └─ kali_default bridge (docker-internal, NATed)
+  │         └─ kali: targets see 192.168.1.21 as source (host-NATed out)
+  │
+  └─ targets: .1 gw, .6 OPNsense, .8 NAS, .121 Technitium, .134 Pelican,
+              .136 Radiance/Decepticon, .22 postal, VPS 167.104.103.222
+```
+
+- Default bridge = outbound-only visibility. Inbound to the box: only published
+  ports (2222, currently dead).
+- For L2 presence (ARPspoof the segment, rogue DHCP): macvlan attachment —
+  `NET_ADMIN` already covers the in-container interface work.
+- DNS hardcoded to 1.1.1.1/9.9.9.9: no Technitium split-horizon, no mDNS from
+  inside. Patch `/etc/hosts` per session for LAN names.
+
+## Capability inventory (what NET_ADMIN + defaults actually buy)
+
+| Technique | Works? | Why |
+|---|---|---|
+| nmap SYN scan, service detection | yes | NET_RAW default in Docker |
+| ARPspoof / MitM on-segment | yes (with macvlan) | NET_ADMIN + raw |
+| iptables NAT/redirection through box | yes | NET_ADMIN |
+| WireGuard/OpenVPN client pivots | yes | NET_ADMIN + tun |
+| Responder-style sniffing | yes on attached iface | raw sockets |
+| Host-level escapes | n/a | plain container, no special mounts except /work |
