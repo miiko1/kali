@@ -102,11 +102,11 @@ bootstrap-script pattern under `/root` (operations.md) is the standing answer.
 ```
 LAN 192.168.1.0/24
   │
-  ├─ 192.168.1.21 (docker host)
+  ├─ 192.168.1.50 (docker host)
   │    └─ kali_default bridge (docker-internal, NATed)
-  │         └─ kali: targets see 192.168.1.21 as source (host-NATed out)
+  │         └─ kali: targets see 192.168.1.50 as source (host-NATed out)
   │
-  └─ targets: .1 gw, .6 OPNsense, .8 NAS, .121 Technitium, .134 Pelican,
+  └─ targets: .1 gw (OPNsense), .4 NAS (Synology), .6/.121 Technitium DNS, .134 Pelican,
               .136 Radiance/Decepticon, .22 postal, VPS 167.104.103.222
 ```
 

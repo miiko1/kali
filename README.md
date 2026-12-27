@@ -3,7 +3,7 @@
 A persistent [Kali Linux](https://kali.org) rolling container for on-demand security
 testing: recon, exploitation, and tool evaluation against the homelab and anything else
 you're authorized to point it at. Not a scheduled service — the container runs
-permanently but idle, and you drop into it when you need a attack box.
+permanently but idle, and you drop into it when you need an attack box.
 
 Deployment mode: a Docker Compose stack named `kali` managed by **Dockhand** (stack
 `Prod`) on the Docker host. The live container **is running** (verified: `kali`, image
@@ -262,11 +262,11 @@ docker exec kali bash -c 'apt-get update -qq && apt-get install -y -qq nmap smbc
 docker exec kali nmap -sV -p- --open -oX /work/estate.xml 192.168.1.0/24
 
 # 3. SMB enumeration of the NAS (no creds = guest/null session first)
-docker exec kali smbclient -L //192.168.1.8 -N -m smb2
+docker exec kali smbclient -L //192.168.1.4 -N -m smb2
 
-# 4. brute the firewall's SSH (OPNsense at .6) with a kept wordlist
+# 4. brute the firewall's SSH (OPNsense at .1) with a kept wordlist
 docker exec kali hydra -l root -P /root/wordlists/top1000.txt \
-  -s 2222 ssh://192.168.1.6:2222 -t 4
+  -s 22 ssh://192.168.1.1:22 -t 4
 
 # 5. pull results host-side
 ls /var/lib/docker/volumes/miko_dockhand_data/_data/stacks/Prod/kali/work/

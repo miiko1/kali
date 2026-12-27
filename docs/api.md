@@ -8,7 +8,7 @@ precisely, with verified behavior.
 ## Surface 1: docker exec (primary, always works)
 
 ```sh
-# interactive root shell on the Docker host (192.168.1.21)
+# interactive root shell on the Docker host (192.168.1.50)
 docker exec -it kali bash
 
 # one-shot commands
@@ -39,7 +39,7 @@ docker exec -d kali bash -c '
   echo "root:$(openssl rand -hex 16)" | chpasswd &&
   mkdir -p /run/sshd && /usr/sbin/sshd -D -o PermitRootLogin=yes'
 
-ssh root@192.168.1.21 -p 2222
+ssh root@192.168.1.50 -p 2222
 ```
 
 - Password is random per provision; grab it from `/etc/shadow` handling or set your
